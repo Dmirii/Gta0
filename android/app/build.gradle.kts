@@ -7,10 +7,10 @@ plugins {
 
 val appVersionCode: Int = (project.findProperty("versionCode") as String?)?.toIntOrNull()
     ?: System.getenv("APP_VERSION_CODE")?.toIntOrNull()
-    ?: 1
+    ?: 2
 val appVersionName: String = (project.findProperty("versionName") as String?)
     ?: System.getenv("APP_VERSION_NAME")
-    ?: "1.0.0"
+    ?: "1.1.0"
 
 val keystoreFileEnv: String? = System.getenv("KEYSTORE_FILE")?.takeIf { it.isNotBlank() }
 val keystorePasswordEnv: String? = System.getenv("KEYSTORE_PASSWORD")

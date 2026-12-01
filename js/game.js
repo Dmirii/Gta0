@@ -6,6 +6,24 @@
 
   // ==================== КОНСТАНТЫ ====================
   const SAVE_KEY = 'vault_runner_save_v1';
+  const ACHIEVEMENT_KEY = 'vault_runner_achievements_v1';
+  const TUTORIAL_KEY = 'vault_runner_tutorial_done_v1';
+
+  const ACHIEVEMENTS = [
+    { id: 'first-contract', title: 'Первый контракт', desc: 'Завершить любой контракт.', progress: p => `${Math.min(p.totalMissions, 1)} / 1`, test: p => p.totalMissions >= 1 },
+    { id: 'contract-veteran', title: 'Проверенный курьер', desc: 'Завершить 5 контрактов.', progress: p => `${Math.min(p.totalMissions, 5)} / 5`, test: p => p.totalMissions >= 5 },
+    { id: 'road-warrior', title: 'Дорожный боец', desc: 'Уничтожить 25 машин.', progress: p => `${Math.min(p.totalKills, 25)} / 25`, test: p => p.totalKills >= 25 },
+    { id: 'wasteland-runner', title: 'За пределами города', desc: 'Открыть сектор 02.', progress: (_p, s) => `${s.maxSector >= 1 ? 1 : 0} / 1`, test: (_p, s) => s.maxSector >= 1 },
+    { id: 'core-breaker', title: 'В сердце Системы', desc: 'Открыть сектор 04.', progress: (_p, s) => `${s.maxSector >= 3 ? 1 : 0} / 1`, test: (_p, s) => s.maxSector >= 3 },
+    { id: 'fully-tuned', title: 'Идеальная сборка', desc: 'Максимально улучшить весь гараж.', progress: p => `${p.carClass === 4 && p.engineLvl === 4 && p.weaponLvl === 4 && p.missileLvl === 3 && p.armorLvl === 4 && p.matrixLvl === 4 ? 1 : 0} / 1`, test: p => p.carClass === 4 && p.engineLvl === 4 && p.weaponLvl === 4 && p.missileLvl === 3 && p.armorLvl === 4 && p.matrixLvl === 4 }
+  ];
+
+  const TUTORIAL_STEPS = [
+    { title: 'ВЫЕЗД ИЗ ДЕПО', text: 'Набери ход и покинь зелёную зону. ПК: WASD или стрелки. Телефон: левый стик.' },
+    { title: 'ПРОВЕРЬ ТУРЕЛЬ', text: 'Сделай выстрел. ПК: ЛКМ или Пробел. Телефон: удерживай кнопку «ОГОНЬ».' },
+    { title: 'СОБЕРИ ЛУТ', text: 'Подбери любой контейнер. Голубой указатель и маркер на радаре показывают ближайший лут.' },
+    { title: 'ВОЗВРАЩАЙСЯ В ДЕПО', text: 'Следуй янтарному указателю к центру карты. В Депо можно починиться и пополнить патроны.' }
+  ];
 
   const CAR_CLASSES = [
     {
@@ -209,6 +227,8 @@
   const mouse = { x: 0, y: 0, down: false, rightDown: false, active: false };
   const joy = { active: false, pointerId: null, dx: 0, dy: 0, mag: 0, ang: 0 };
   let touchFire = false;
+  const tutorial = { active: false, step: 0, leftDepot: false, ammoBaseline: 0, killsBaseline: 0, lootBaseline: 0 };
+  let achievementToastTimer = null;
 
   let player = null;
   let enemies = [];
@@ -265,7 +285,19 @@
 
     hudSector: document.getElementById('hud-sector'),
     hudMission: document.getElementById('hud-mission'),
+    hudNav: document.getElementById('hud-nav'),
     hudTrace: document.getElementById('hud-trace'),
+    tutorialCard: document.getElementById('tutorial-card'),
+    tutorialKicker: document.getElementById('tutorial-kicker'),
+    tutorialTitle: document.getElementById('tutorial-title'),
+    tutorialText: document.getElementById('tutorial-text'),
+    tutorialProgressFill: document.getElementById('tutorial-progress-fill'),
+    btnTutorialSkip: document.getElementById('btn-tutorial-skip'),
+    btnTutorialReplay: document.getElementById('btn-tutorial-replay'),
+    achievementToast: document.getElementById('achievement-toast'),
+    achievementToastTitle: document.getElementById('achievement-toast-title'),
+    uiAchievements: document.getElementById('ui-achievements'),
+    uiAchievementsCount: document.getElementById('ui-achievements-count'),
 
     mHpFill: document.getElementById('m-hp-fill'),
     mFocusFill: document.getElementById('m-focus-fill'),
@@ -445,6 +477,7 @@
       };
       localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
       localStorage.setItem('gta0_best_score', String(payload.bestScore));
+      syncAchievements();
       if (el.uiSaveBadge) {
         el.uiSaveBadge.textContent = '● СОХРАНЕНО';
         el.uiSaveBadge.classList.add('saved-pulse');
@@ -463,6 +496,8 @@
     try {
       localStorage.removeItem(SAVE_KEY);
       localStorage.removeItem('gta0_best_score');
+      localStorage.removeItem(ACHIEVEMENT_KEY);
+      localStorage.removeItem(TUTORIAL_KEY);
     } catch { /* ignore */ }
     bestScore = 0;
     resetRun(true);
@@ -492,6 +527,120 @@
     return String(s).replace(/[&<>"']/g, (ch) => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[ch]));
+  }
+
+  function renderAchievements() {
+    if (!el.uiAchievements || !player) return;
+    let unlocked = [];
+    try { unlocked = JSON.parse(localStorage.getItem(ACHIEVEMENT_KEY) || '[]'); } catch { unlocked = []; }
+    const unlockedSet = new Set(Array.isArray(unlocked) ? unlocked : []);
+    const state = { maxSector };
+    const count = ACHIEVEMENTS.filter(a => unlockedSet.has(a.id)).length;
+    if (el.uiAchievementsCount) el.uiAchievementsCount.textContent = `${count} / ${ACHIEVEMENTS.length}`;
+    el.uiAchievements.innerHTML = ACHIEVEMENTS.map(a => {
+      const isUnlocked = unlockedSet.has(a.id);
+      return `<article class="achievement-card${isUnlocked ? ' unlocked' : ''}">
+        <div class="achievement-title"><span class="achievement-icon">${isUnlocked ? '◆' : '◇'}</span>${escapeHtml(a.title)}</div>
+        <div class="achievement-desc">${escapeHtml(a.desc)}</div>
+        <div class="achievement-progress">${isUnlocked ? 'ОТКРЫТО' : escapeHtml(a.progress(player, state))}</div>
+      </article>`;
+    }).join('');
+  }
+
+  function showAchievementToast(title) {
+    if (!el.achievementToast || !el.achievementToastTitle) return;
+    el.achievementToastTitle.textContent = title;
+    el.achievementToast.classList.remove('hidden');
+    if (achievementToastTimer) clearTimeout(achievementToastTimer);
+    achievementToastTimer = setTimeout(() => el.achievementToast.classList.add('hidden'), 3600);
+  }
+
+  function syncAchievements() {
+    if (!player) return;
+    let unlocked = [];
+    try { unlocked = JSON.parse(localStorage.getItem(ACHIEVEMENT_KEY) || '[]'); } catch { unlocked = []; }
+    if (!Array.isArray(unlocked)) unlocked = [];
+    const unlockedSet = new Set(unlocked);
+    let changed = false;
+    const state = { maxSector };
+    for (const a of ACHIEVEMENTS) {
+      if (!unlockedSet.has(a.id) && a.test(player, state)) {
+        unlockedSet.add(a.id);
+        changed = true;
+        addLog(`ДОСТИЖЕНИЕ: ${a.title}`, 'matrix');
+        showAchievementToast(a.title);
+      }
+    }
+    if (changed) {
+      try { localStorage.setItem(ACHIEVEMENT_KEY, JSON.stringify([...unlockedSet])); } catch { /* ignore */ }
+    }
+    renderAchievements();
+  }
+
+  function setTutorialStep() {
+    if (!el.tutorialCard) return;
+    const step = TUTORIAL_STEPS[tutorial.step];
+    if (!tutorial.active || !step) {
+      el.tutorialCard.classList.add('hidden');
+      return;
+    }
+    el.tutorialKicker.textContent = `ПОЛЕВОЙ ИНСТРУКТАЖ · ${tutorial.step + 1}/${TUTORIAL_STEPS.length}`;
+    el.tutorialTitle.textContent = step.title;
+    el.tutorialText.textContent = step.text;
+    el.tutorialProgressFill.style.width = `${((tutorial.step + 1) / TUTORIAL_STEPS.length) * 100}%`;
+    el.tutorialCard.classList.remove('hidden');
+  }
+
+  function beginTutorialStep() {
+    if (player) {
+      tutorial.ammoBaseline = player.ammo;
+      tutorial.killsBaseline = player.totalKills || 0;
+      tutorial.lootBaseline = player.lootPicked || 0;
+    }
+    setTutorialStep();
+  }
+
+  function startTutorial(forceReplay) {
+    if (!forceReplay) {
+      try { if (localStorage.getItem(TUTORIAL_KEY) === '1') return; } catch { /* ignore */ }
+    } else {
+      try { localStorage.removeItem(TUTORIAL_KEY); } catch { /* ignore */ }
+    }
+    tutorial.active = true;
+    tutorial.step = 0;
+    tutorial.leftDepot = !!(player && !player.inDepot);
+    beginTutorialStep();
+  }
+
+  function finishTutorial(skipped) {
+    if (!tutorial.active) return;
+    tutorial.active = false;
+    if (el.tutorialCard) el.tutorialCard.classList.add('hidden');
+    try { localStorage.setItem(TUTORIAL_KEY, '1'); } catch { /* ignore */ }
+    addLog(skipped ? 'Инструктаж пропущен. Его можно повторить в меню.' : 'Инструктаж завершён. Удачной дороги, гонщик!', 'matrix');
+  }
+
+  function advanceTutorial() {
+    tutorial.step++;
+    if (tutorial.step >= TUTORIAL_STEPS.length) {
+      finishTutorial(false);
+      return;
+    }
+    beginTutorialStep();
+  }
+
+  function updateTutorial() {
+    if (!tutorial.active || gameState !== 'playing' || !player) return;
+    if (!player.inDepot) tutorial.leftDepot = true;
+    if (tutorial.step === 0 && tutorial.leftDepot) {
+      advanceTutorial();
+    } else if (tutorial.step === 1 && (player.ammo < tutorial.ammoBaseline || (player.totalKills || 0) > tutorial.killsBaseline)) {
+      advanceTutorial();
+    } else if (tutorial.step === 2 && (player.lootPicked || 0) > tutorial.lootBaseline) {
+      advanceTutorial();
+    } else if (tutorial.step === 3 && tutorial.leftDepot && player.inDepot) {
+      advanceTutorial();
+    }
   }
 
   function addFloatText(x, y, text, color) {
@@ -1612,6 +1761,7 @@
       score: 0,
       kills: 0,
       missionsDone: 0,
+      lootPicked: 0,
       totalKills: saved.totalKills || 0,
       totalMissions: saved.totalMissions || 0,
       trace: 0, // 0..5
@@ -1675,6 +1825,11 @@
     );
     const modeTag = prefs.hardcore ? ' [ХАРДКОР +35% ₵]' : '';
     addLog(`Сектор ${world.sector.code} · ${world.sector.name}${modeTag}.`, '');
+    if (tutorial.active) {
+      tutorial.step = 0;
+      tutorial.leftDepot = false;
+      beginTutorialStep();
+    }
     saveProgress();
     renderSectorPicker();
     updateNextSectorButton();
@@ -2437,6 +2592,7 @@
     updateBullets(worldDt);
     updateLoot(dt);
     updateMission(dt);
+    updateTutorial();
     updateParticles(worldDt);
 
     // Плавное следование камеры с упреждением
@@ -3121,6 +3277,7 @@
       it.pulse += dt * 3.5;
       if (dist(player, it) < 34) {
         const def = LOOT_DEFS[it.type];
+        player.lootPicked = (player.lootPicked || 0) + 1;
         const mult = capsMultiplier();
         let capsChanged = false;
         let popLabel = def.label;
@@ -4713,48 +4870,62 @@
     }
   }
 
-  function drawMissionCompass() {
-    let target = null;
-    let color = '#ffb84d';
-    let label = 'ЦЕЛЬ';
-
-    if (mission) {
-      if (mission.type === 'collect' && mission.stage === 'return') {
-        target = world.depot;
-        color = '#ffb84d';
-        label = 'ДЕПО';
-      } else if (mission.type === 'collect' && mission.stage === 'gather' && loot.length > 0) {
-        let near = loot[0];
-        let nd = dist(player, near);
-        for (const it of loot) {
-          const d = dist(player, it);
-          if (d < nd) { nd = d; near = it; }
-        }
-        target = near;
-        color = '#38e8ff';
-        label = 'ЛУТ';
-      } else if (mission.type === 'hack' && mission.target) {
-        target = mission.target;
-        color = '#39ff88';
-        label = 'ТЕРМИНАЛ';
-      } else if (mission.type === 'hunt' && enemies.length > 0) {
-        let near = enemies[0];
-        let nd = dist(player, near);
-        for (const e of enemies) {
-          const d = dist(player, e);
-          if (d < nd) { nd = d; near = e; }
-        }
-        target = near;
-        color = '#ff4d5a';
-        label = 'ВРАГ';
-      }
+  function getMissionNavigationTarget() {
+    if (!mission || !player) return null;
+    if (mission.type === 'collect' && mission.stage === 'return') {
+      return { target: world.depot, color: '#ffb84d', label: 'ДЕПО' };
     }
-    if (!target) return;
+    if (mission.type === 'collect' && mission.stage === 'gather' && loot.length > 0) {
+      let near = loot[0];
+      let nd = dist(player, near);
+      for (const it of loot) {
+        const d = dist(player, it);
+        if (d < nd) { nd = d; near = it; }
+      }
+      return { target: near, color: '#38e8ff', label: 'ЛУТ' };
+    }
+    if (mission.type === 'hack' && mission.target) {
+      return { target: mission.target, color: '#39ff88', label: 'ТЕРМИНАЛ' };
+    }
+    if (mission.type === 'hunt' && enemies.length > 0) {
+      let near = enemies[0];
+      let nd = dist(player, near);
+      for (const e of enemies) {
+        const d = dist(player, e);
+        if (d < nd) { nd = d; near = e; }
+      }
+      return { target: near, color: '#ff4d5a', label: 'ВРАГ' };
+    }
+    return null;
+  }
 
+  function drawMissionCompass() {
+    const nav = getMissionNavigationTarget();
+    if (!nav) return;
+    const { target, color, label } = nav;
     const z = effectiveZoom();
     const sx = viewW / 2 + (target.x - cam.x) * z;
     const sy = viewH / 2 + (target.y - cam.y) * z;
-    if (sx > 36 && sx < viewW - 36 && sy > 52 && sy < viewH - 36) return;
+    const meters = Math.round(dist(player, target) / 10);
+    const inView = sx > 36 && sx < viewW - 36 && sy > 60 && sy < viewH - 36;
+
+    if (inView) {
+      const pulse = 11 + Math.sin(elapsed * 5) * 2;
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = 0.8;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(sx, sy, pulse, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = color;
+      ctx.font = 'bold 9px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, sx, sy - 17);
+      ctx.restore();
+      return;
+    }
 
     const ang = Math.atan2(target.y - player.y, target.x - player.x);
     const pad = 42;
@@ -4774,7 +4945,6 @@
     ctx.fill();
     ctx.restore();
 
-    const meters = Math.round(dist(player, target) / 10);
     ctx.fillStyle = color;
     ctx.font = 'bold 10px monospace';
     ctx.textAlign = 'center';
@@ -4819,18 +4989,20 @@
       }
     }
 
-    // Пульсирующий маркер миссии
-    if (mission) {
-      let mt = null;
-      if (mission.type === 'collect' && mission.stage === 'return') mt = world.depot;
-      else if (mission.type === 'hack' && mission.target) mt = mission.target;
-      if (mt) {
-        mCtx.strokeStyle = '#ffb84d';
-        mCtx.lineWidth = 1.6;
-        mCtx.beginPath();
-        mCtx.arc(mt.x * sx, mt.y * sy, 5 + Math.sin(elapsed * 6) * 2.5, 0, Math.PI * 2);
-        mCtx.stroke();
-      }
+    // Направляющий маяк миссии на радаре (лут, терминал, враг или Депо).
+    const nav = getMissionNavigationTarget();
+    if (nav) {
+      const nx = nav.target.x * sx;
+      const ny = nav.target.y * sy;
+      mCtx.strokeStyle = nav.color;
+      mCtx.fillStyle = nav.color;
+      mCtx.lineWidth = 1.8;
+      mCtx.beginPath();
+      mCtx.arc(nx, ny, 4.5 + Math.sin(elapsed * 6) * 2, 0, Math.PI * 2);
+      mCtx.stroke();
+      mCtx.beginPath();
+      mCtx.arc(nx, ny, 1.8, 0, Math.PI * 2);
+      mCtx.fill();
     }
 
     // Игрок + классическая Pip-Boy сетка и вращающийся луч радара
@@ -4935,6 +5107,12 @@
     el.hudSector.textContent = `${world.sectorName(player.x, player.y)} · MK-${threatMk}${hcTag}`;
     const stars = '★'.repeat(player.trace) + '☆'.repeat(5 - player.trace);
     el.hudTrace.textContent = `СЛЕД: ${stars}`;
+    if (el.hudNav) {
+      const nav = getMissionNavigationTarget();
+      if (nav) el.hudNav.textContent = `${nav.label}: ${Math.round(dist(player, nav.target) / 10)} м`;
+      else if (mission && mission.type === 'survive') el.hudNav.textContent = `ВЫЖИТЬ: ${Math.max(0, Math.ceil(mission.goal - mission.progress))} с`;
+      else el.hudNav.textContent = 'НАВИГАЦИЯ: СЛЕДИ ЗА ЦЕЛЬЮ';
+    }
 
     // Депо-статус
     el.uiDepotBanner.classList.toggle('in-zone', player.inDepot);
@@ -4976,6 +5154,11 @@
   // ==================== МОДАЛКИ, ПАУЗА, МОБИЛЬНОЕ МЕНЮ ====================
   function setOverlayState(state) {
     gameState = state;
+    if (state === 'playing') {
+      if (tutorial.active) setTutorialStep();
+    } else if (el.tutorialCard) {
+      el.tutorialCard.classList.add('hidden');
+    }
     if (AudioFX.setGameState) AudioFX.setGameState(state === 'playing');
     updateNextSectorButton();
     if (state === 'playing') {
@@ -5247,6 +5430,7 @@
     tabBtns.forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
     tabPanels.forEach((p) => p.classList.toggle('active', p.id === `panel-${name}`));
     if (name === 'garage') renderGarage();
+    if (name === 'missions') renderAchievements();
     if (AudioFX.uiClick) AudioFX.uiClick();
   }
   tabBtns.forEach((b) => b.addEventListener('click', () => {
@@ -5257,8 +5441,20 @@
   el.btnPlay.addEventListener('click', () => {
     AudioFX.unlock();
     if (gameState === 'dead') resetRun();
+    if (gameState === 'menu') startTutorial(false);
     setOverlayState('playing');
   });
+
+  if (el.btnTutorialSkip) el.btnTutorialSkip.addEventListener('click', () => finishTutorial(true));
+  if (el.btnTutorialReplay) {
+    el.btnTutorialReplay.addEventListener('click', () => {
+      AudioFX.unlock();
+      closeMobileMenu();
+      if (gameState === 'dead') resetRun();
+      if (gameState !== 'playing') setOverlayState('playing');
+      startTutorial(true);
+    });
+  }
 
   el.btnRestartModal.addEventListener('click', () => {
     AudioFX.unlock();

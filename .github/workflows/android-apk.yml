@@ -6,11 +6,11 @@ on:
       version_code:
         description: 'Android versionCode (увеличивать +1 для каждого обновления в RuStore)'
         required: true
-        default: '1'
+        default: '2'
       version_name:
-        description: 'Android versionName (видимая версия, например 1.0.0)'
+        description: 'Android versionName (видимая версия, например 1.1.0)'
         required: true
-        default: '1.0.0'
+        default: '1.1.0'
   push:
     branches:
       - main
@@ -56,12 +56,12 @@ jobs:
         run: |
           VC="${{ github.event.inputs.version_code }}"
           VN="${{ github.event.inputs.version_name }}"
-          if [ -z "$VC" ]; then VC="1"; fi
+          if [ -z "$VC" ]; then VC="2"; fi
           if [ -z "$VN" ]; then
             if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
               VN="${GITHUB_REF_NAME#v}"
             else
-              VN="1.0.0"
+              VN="1.1.0"
             fi
           fi
           echo "version_code=$VC" >> "$GITHUB_OUTPUT"
