@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#060b07">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>VAULT RUNNER // PROTOCOL ARGON</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=21">
+  <link rel="apple-touch-icon" href="assets/icon-512.png?v=21">
+  <link rel="stylesheet" href="css/style.css?v=21">
+</head>
+<body class="crt-on">
+  <div id="app">
+    <!-- Компактная верхняя полоса (видна на телефоне/узком экране) -->
+    <header id="mobile-top-bar" aria-label="Мобильная панель статуса">
+      <div class="m-stats">
+        <div class="m-bar-wrap" title="Прочность авто">
+          <span class="m-lbl">HP</span>
+          <div class="bar bar-sm"><div id="m-hp-fill" class="bar-fill hp"></div></div>
+        </div>
+        <div class="m-bar-wrap" title="Цифровой фокус">
+          <span class="m-lbl">FOC</span>
+          <div class="bar bar-sm"><div id="m-focus-fill" class="bar-fill focus"></div></div>
+        </div>
+        <span class="m-chip" id="m-ammo">40</span>
+        <span class="m-chip amber" id="m-caps">0 ₵</span>
+      </div>
+      <div class="m-actions">
+        <button id="btn-mobile-radar" class="icon-btn" type="button" title="Радар" aria-label="Радар">◎</button>
+        <button id="btn-mobile-menu" class="menu-toggle-btn" type="button" aria-label="Открыть меню">☰ МЕНЮ</button>
+      </div>
+    </header>
+
+    <!-- ОСНОВНОЕ ИГРОВОЕ ПОЛЕ (в металлической рамке терминала V-CORE) -->
+    <main id="stage-wrap">
+      <div id="stage-screen">
+        <canvas id="game-canvas" aria-label="Игровое поле VAULT RUNNER"></canvas>
+        <div class="crt-scanlines" aria-hidden="true"></div>
+        <div class="crt-bezel-vignette" aria-hidden="true"></div>
+        <div id="matrix-vignette" aria-hidden="true"></div>
+
+        <!-- Верхний HUD поверх игрового поля -->
+        <div id="stage-hud-top">
+          <div class="hud-pill" id="hud-sector">СЕКТОР 01 · РУИНЫ</div>
+          <div class="hud-pill mission-pill" id="hud-mission">ЦЕЛЬ: ИССЛЕДУЙТЕ ГОРОД</div>
+          <div class="hud-pill nav-pill" id="hud-nav">НАВИГАЦИЯ: ОЖИДАНИЕ</div>
+          <div class="hud-pill trace-pill" id="hud-trace" title="Уровень следа Системы">СЛЕД: ☆☆☆☆☆</div>
+        </div>
+
+        <div id="tutorial-card" class="tutorial-card hidden" role="status" aria-live="polite">
+          <div class="tutorial-head">
+            <span id="tutorial-kicker">ПОЛЕВОЙ ИНСТРУКТАЖ · 1/4</span>
+            <button id="btn-tutorial-skip" class="tutorial-skip" type="button">ПРОПУСТИТЬ</button>
+          </div>
+          <strong id="tutorial-title">ВЫЕЗД ИЗ ДЕПО</strong>
+          <p id="tutorial-text">Набери ход и покинь зелёную зону Бункера-Депо.</p>
+          <div class="tutorial-progress"><span id="tutorial-progress-fill"></span></div>
+        </div>
+
+        <div id="achievement-toast" class="achievement-toast hidden" role="status" aria-live="polite">
+          <span>НОВАЯ НАГРАДА</span><strong id="achievement-toast-title"></strong>
+        </div>
+
+        <!-- Мобильный мини-радар поверх поля (левый верхний угол, переключаемый) -->
+        <div id="mobile-radar-float" class="hidden">
+          <canvas id="mobile-minimap" width="124" height="94"></canvas>
+        </div>
+
+        <!-- Лицо водителя CABIN CAM для телефона (правый верхний угол поля; тап листает 3 Keygen-трека!) -->
+        <button id="mobile-cabin-wrap" class="mobile-only" type="button" aria-label="Камера водителя — переключить трек Keygen">
+          <canvas id="mobile-driver-cam" width="128" height="128"></canvas>
+          <span class="mobile-cabin-dot" id="mobile-cabin-dot"></span>
+          <span class="mobile-cabin-fm" id="mobile-cabin-fm">♪1</span>
+        </button>
+
+        <!-- Кнопка перехода в следующий сектор-биом (появляется после 2 контрактов) -->
+        <button id="btn-next-sector" class="next-sector-btn hidden" type="button">
+          ▶ СЛЕДУЮЩИЙ СЕКТОР
+        </button>
+
+        <!-- Мобильное сенсорное управление -->
+        <div id="touch-controls" aria-label="Сенсорное управление">
+          <div id="joy-zone">
+            <div id="joy-base">
+              <div id="joy-stick"></div>
+            </div>
+            <div class="joy-hint">РУЛЬ / ГАЗ</div>
+          </div>
+
+          <div id="touch-buttons">
+            <button id="btn-touch-depot" class="t-btn t-btn-amber hidden" type="button">
+              <span>ДЕПО</span>
+              <small>РЕМОНТ</small>
+            </button>
+            <button id="btn-touch-matrix" class="t-btn t-btn-matrix" type="button">
+              <span>⚡</span>
+              <small>ФОКУС</small>
+            </button>
+            <button id="btn-touch-fire" class="t-btn t-btn-fire" type="button">
+              <span>ОГОНЬ</span>
+              <small>АВТО</small>
+            </button>
+          </div>
+        </div>
+
+        <!-- Стартовый / пауза / экран гибели поверх поля -->
+        <div id="overlay-screen">
+          <div class="terminal-modal">
+            <div class="modal-tag">V-CORE SYSTEMS // VAULT-OS 2077 · CODE LINK</div>
+            <div id="modal-logo-wrap" class="modal-logo-wrap">
+              <img id="modal-logo" src="assets/logo.png?v=15" alt="VAULT RUNNER">
+            </div>
+            <h1 id="modal-title" class="hidden">VAULT RUNNER</h1>
+            <p id="modal-subtitle">
+              Постапокалиптический мегаполис под скрытым кодом Системы. Гоняй по руинам, собирай крышки и лут,
+              улучшай машину в Бункере-Депо и замедляй время в режиме <strong>Цифрового Фокуса</strong>.
+            </p>
+
+            <div class="modal-grid">
+              <div class="modal-box">
+                <div class="box-title">ПК / МОНИТОР</div>
+                <ul>
+                  <li><kbd>W A S D</kbd> / стрелки — вождение</li>
+                  <li><kbd>Мышь</kbd> + <kbd>ЛКМ</kbd> / <kbd>Пробел</kbd> — стрельба</li>
+                  <li><kbd>Shift</kbd> / <kbd>ПКМ</kbd> — Цифровой Фокус (слоу-мо)</li>
+                  <li><kbd>E</kbd> — ремонт в Депо · <kbd>Esc</kbd> — пауза</li>
+                </ul>
+              </div>
+              <div class="modal-box">
+                <div class="box-title">ТЕЛЕФОН</div>
+                <ul>
+                  <li>Левый стик — руль и газ</li>
+                  <li><strong>ОГОНЬ</strong> — стрельба с автонаводкой</li>
+                  <li><strong>⚡ ФОКУС</strong> — замедление времени</li>
+                  <li><strong>☰ МЕНЮ</strong> — гараж, карта и миссии</li>
+                </ul>
+              </div>
+            </div>
+
+            <!-- Выбор сектора-биома и режима сложности -->
+            <div id="modal-run-config" class="run-config">
+              <div class="run-config-row">
+                <span class="run-config-lbl">СЕКТОР:</span>
+                <div id="sector-picker" class="sector-picker"></div>
+              </div>
+              <div class="run-config-row">
+                <span class="run-config-lbl">РЕЖИМ:</span>
+                <div class="diff-picker">
+                  <button id="btn-diff-std" class="cfg-pill active" type="button">СТАНДАРТ</button>
+                  <button id="btn-diff-hard" class="cfg-pill danger" type="button">☠ ХАРДКОР (+35% ₵)</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="modal-actions">
+              <button id="btn-play" class="btn-primary" type="button">▶ ВЪЕХАТЬ В ПУСТОШЬ</button>
+              <button id="btn-restart-modal" class="btn-secondary hidden" type="button">↻ НАЧАТЬ ЗАНОВО</button>
+              <button id="btn-credits-modal" class="btn-secondary" type="button">ⓘ ОБ АВТОРАХ</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Нижняя металлическая планка корпуса монитора (только на ПК) -->
+      <footer id="stage-bezel-bar" class="desktop-only">
+        <div class="bezel-stamp">
+          <span class="rivet"></span>
+          <span>V-CORE MODEL 2077-M // VAULT RUNNER</span>
+        </div>
+        <button id="btn-credits-bezel" class="bezel-credits-btn" type="button" title="О разработчиках и поддержке">
+          ⓘ D. ANTONOV × AICODER_ALFA
+        </button>
+        <div class="bezel-leds" aria-hidden="true">
+          <span class="led-item"><i class="led led-pwr on"></i>PWR</span>
+          <span class="led-item"><i id="led-rad" class="led led-rad"></i>RAD</span>
+          <span class="led-item"><i id="led-matrix" class="led led-mtx"></i>CODE</span>
+          <span class="rivet"></span>
+        </div>
+      </footer>
+    </main>
+
+    <!-- Задник для выезжающего меню на мобильных -->
+    <div id="sidebar-backdrop" aria-hidden="true"></div>
+
+    <!-- БОКОВАЯ ПАНЕЛЬ МЕНЮ (Монитор: всегда видна; Телефон: выдвижная шторка) -->
+    <aside id="sidebar" aria-label="Меню и терминал игрока">
+      <div class="sidebar-header">
+        <div class="brand">
+          <span class="brand-dot" id="ui-brand-dot"></span>
+          <div>
+            <div class="brand-title" id="ui-brand-title">VAULT RUNNER // PROTOCOL ARGON</div>
+            <div class="brand-sub" id="ui-car-name">SCOUT BUGGY · КЛАСС I</div>
+          </div>
+        </div>
+        <span class="signal-badge desktop-only" id="ui-signal-badge">VAULT OK</span>
+        <button id="btn-close-menu" class="icon-btn mobile-only" type="button" aria-label="Закрыть меню">✕</button>
+      </div>
+
+      <!-- Тактический радар -->
+      <div class="radar-panel">
+        <div class="panel-row-head">
+          <span>ТАКТИЧЕСКИЙ РАДАР</span>
+          <span id="ui-coords">X:000 Y:000</span>
+        </div>
+        <div class="radar-frame">
+          <canvas id="minimap" width="280" height="150"></canvas>
+          <div class="radar-legend">
+            <span><i class="dot dot-you"></i>Вы</span>
+            <span><i class="dot dot-depot"></i>Депо</span>
+            <span><i class="dot dot-raider"></i>Рейдер</span>
+            <span><i class="dot dot-agent"></i>Агент</span>
+            <span><i class="dot dot-boss"></i>Каратель</span>
+          </div>
+          <div class="radar-loot-legend" aria-label="Типы лута на карте">
+            <span><i class="dot sq" style="background:#ff5e5e"></i>Патроны</span>
+            <span><i class="dot sq" style="background:#55e87b"></i>Аптечка</span>
+            <span><i class="dot sq" style="background:#ffb84d"></i>Крышки</span>
+            <span><i class="dot sq" style="background:#38e8ff"></i>Фокус</span>
+            <span><i class="dot sq" style="background:#d0ff5e"></i>Антирад</span>
+            <span><i class="dot sq" style="background:#c77dff"></i>Модуль</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Камера в кабине водителя (CABIN CAM) -->
+      <div class="cabin-panel desktop-only" id="cabin-panel">
+        <div class="panel-row-head">
+          <span class="cabin-head-rec"><i class="rec-dot" id="driver-rec-dot"></i>CABIN CAM // 01</span>
+          <span class="driver-persona-badge persona-driver" id="driver-persona-badge">ГОНЩИК</span>
+        </div>
+        <div class="cabin-body">
+          <div class="cabin-screen-frame" id="cabin-screen-frame" title="Нажмите на монитор кабины для реакции пилота">
+            <canvas id="driver-cam" width="160" height="160" aria-label="Камера водителя"></canvas>
+          </div>
+          <div class="cabin-telemetry">
+            <div class="cabin-ecg-head">
+              <span id="driver-mood-label">ДОРОГА</span>
+              <span class="cabin-bpm"><strong id="driver-bpm">78</strong> BPM</span>
+            </div>
+            <canvas id="driver-ecg" width="152" height="28" aria-hidden="true"></canvas>
+            <div class="driver-quote" id="driver-quote">Двигатель прогрет. Готов к выезду.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Вкладки меню -->
+      <nav class="tab-bar" role="tablist">
+        <button class="tab-btn active" data-tab="status" type="button" role="tab">СТАТУС</button>
+        <button class="tab-btn" data-tab="garage" type="button" role="tab">ГАРАЖ</button>
+        <button class="tab-btn" data-tab="missions" type="button" role="tab">МИССИИ</button>
+        <button class="tab-btn" data-tab="menu" type="button" role="tab">МЕНЮ</button>
+      </nav>
+
+      <!-- Контент вкладок -->
+      <div class="tab-panels">
+        <!-- ВКЛАДКА 1: СТАТУС -->
+        <section class="tab-panel active" id="panel-status">
+          <div class="stat-group">
+            <div class="stat-row">
+              <span>ПРОЧНОСТЬ (HP)</span>
+              <span id="ui-hp-val">100 / 100</span>
+            </div>
+            <div class="bar"><div id="ui-hp-fill" class="bar-fill hp"></div></div>
+
+            <div class="stat-row">
+              <span>ЦИФРОВОЙ ФОКУС</span>
+              <span id="ui-focus-val">100%</span>
+            </div>
+            <div class="bar"><div id="ui-focus-fill" class="bar-fill focus"></div></div>
+
+            <div class="stat-row">
+              <span>РАДИАЦИЯ (RAD)</span>
+              <span id="ui-rad-val">0%</span>
+            </div>
+            <div class="bar"><div id="ui-rad-fill" class="bar-fill rad"></div></div>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-lbl">ПАТРОНЫ</div>
+              <div class="kpi-val" id="ui-ammo">60</div>
+            </div>
+            <div class="kpi-card amber">
+              <div class="kpi-lbl">КРЫШКИ</div>
+              <div class="kpi-val" id="ui-caps">0 ₵</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-lbl">СЧЁТ</div>
+              <div class="kpi-val" id="ui-score">0</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-lbl">ФРАГИ</div>
+              <div class="kpi-val" id="ui-kills">0</div>
+            </div>
+          </div>
+
+          <div class="depot-banner" id="ui-depot-banner">
+            <div class="depot-top">
+              <div class="depot-title">БУНКЕР-ДЕПО</div>
+              <button id="btn-depot-service" class="btn-small" type="button" disabled>СЕРВИС (15 ₵)</button>
+            </div>
+            <div class="depot-hint" id="ui-depot-hint">Заедьте в зону Депо для ремонта и снятия радиации</div>
+          </div>
+
+          <div class="log-box">
+            <div class="panel-row-head">
+              <span>ЖУРНАЛ СВЯЗИ</span>
+              <span id="ui-speed">0 КМ/Ч</span>
+            </div>
+            <div id="ui-log" class="log-list"></div>
+          </div>
+        </section>
+
+        <!-- ВКЛАДКА 2: ГАРАЖ / АПГРЕЙДЫ -->
+        <section class="tab-panel" id="panel-garage">
+          <div class="garage-balance">
+            <span>КРЫШКИ: <strong id="ui-garage-caps">0 ₵</strong></span>
+            <span class="save-badge" id="ui-save-badge" title="Прогресс автосохраняется в браузере">● АВТОСОХР</span>
+          </div>
+
+          <div class="garage-car-card" id="garage-car-card">
+            <div class="garage-car-media">
+              <img id="garage-car-img" src="assets/cars/car-0.jpg?v=15" alt="Машина в гараже">
+              <span class="garage-car-rank" id="garage-car-rank">КЛАСС I / V</span>
+              <span class="garage-car-name" id="garage-car-name">SCOUT BUGGY</span>
+            </div>
+            <div class="garage-car-foot">
+              <div class="garage-car-stats" id="garage-car-stats">HP 100 · СКР 290 · УРН 18</div>
+              <div class="garage-car-mods" id="garage-car-mods"></div>
+            </div>
+          </div>
+
+          <div id="garage-list" class="upgrade-list"></div>
+        </section>
+
+        <!-- ВКЛАДКА 3: МИССИИ -->
+        <section class="tab-panel" id="panel-missions">
+          <div class="mission-card">
+            <div class="mission-badge" id="ui-mission-type">АКТИВНЫЙ КОНТРАКТ</div>
+            <div class="mission-name" id="ui-mission-title">Загрузка...</div>
+            <div class="mission-desc" id="ui-mission-desc"></div>
+            <div class="bar"><div id="ui-mission-fill" class="bar-fill amber"></div></div>
+            <div class="mission-meta">
+              <span id="ui-mission-prog">0 / 3</span>
+              <span id="ui-mission-reward">НАГРАДА: +60 ₵</span>
+            </div>
+          </div>
+
+          <div class="mission-stats-grid">
+            <div class="mission-stats-row">
+              <span>КОНТРАКТЫ</span>
+              <strong id="ui-missions-done">0</strong>
+            </div>
+            <div class="mission-stats-row">
+              <span>РЕКОРД</span>
+              <strong id="ui-best-score">0</strong>
+            </div>
+          </div>
+
+          <div class="mini-guide">
+            <div class="panel-row-head"><span>ТИПЫ КОНТРАКТОВ</span></div>
+            <div class="keys-help">
+              <span><b>Сбор</b> — лут → Депо</span>
+              <span><b>Зачистка</b> — фраги</span>
+              <span><b>Взлом</b> — терминал 5с</span>
+              <span><b>Уход</b> — пережить След</span>
+            </div>
+          </div>
+
+          <div class="achievement-panel">
+            <div class="panel-row-head">
+              <span>АРХИВ ДОСТИЖЕНИЙ</span>
+              <strong id="ui-achievements-count">0 / 6</strong>
+            </div>
+            <div id="ui-achievements" class="achievement-list" aria-live="polite"></div>
+          </div>
+        </section>
+
+        <!-- ВКЛАДКА 4: МЕНЮ / НАСТРОЙКИ -->
+        <section class="tab-panel" id="panel-menu">
+          <div class="menu-actions">
+            <button id="btn-pause-resume" class="btn-primary full" type="button">❚❚ ПАУЗА</button>
+            <button id="btn-restart" class="btn-secondary full" type="button">↻ ЗАЕЗД</button>
+            <button id="btn-tutorial-replay" class="btn-secondary full" type="button">ⓘ ПОВТОРИТЬ ОБУЧЕНИЕ</button>
+            <button id="btn-reset-save" class="btn-danger full" type="button" title="Удалить сохранённый прогресс гаража и крышек">✕ СБРОС</button>
+          </div>
+
+          <div class="settings-list">
+            <div class="setting-pair">
+              <label class="setting-row">
+                <span>Звук и мотор</span>
+                <input id="opt-sound" type="checkbox" checked>
+              </label>
+              <label class="setting-row">
+                <span>Музыка Keygen</span>
+                <input id="opt-music" type="checkbox" checked>
+              </label>
+            </div>
+            <div class="setting-pair">
+              <label class="setting-row">
+                <span>Хардкор (+35% ₵)</span>
+                <input id="opt-hardcore" type="checkbox">
+              </label>
+              <label class="setting-row">
+                <span>CRT и глитч</span>
+                <input id="opt-crt" type="checkbox" checked>
+              </label>
+            </div>
+            <label class="setting-row mobile-only">
+              <span>Лицо водителя (экран)</span>
+              <input id="opt-mobile-cam" type="checkbox" checked>
+            </label>
+            <label class="setting-row">
+              <span>Ночной свет и 2.5D-тени</span>
+              <input id="opt-noir" type="checkbox" checked>
+            </label>
+            <label class="setting-row">
+              <span>Цифровой дождь и осадки</span>
+              <input id="opt-rain" type="checkbox" checked>
+            </label>
+            <label class="setting-row desktop-only">
+              <span>Меню слева (на мониторе)</span>
+              <input id="opt-sidebar-left" type="checkbox">
+            </label>
+            <label class="setting-row col">
+              <div class="stat-row">
+                <span>Масштаб камеры</span>
+                <span id="opt-zoom-val">1.00×</span>
+              </div>
+              <input id="opt-zoom" type="range" min="0.7" max="1.4" step="0.05" value="1.0">
+            </label>
+          </div>
+
+          <div class="mini-guide">
+            <div class="panel-row-head">
+              <span>КЛАВИШИ (ПК)</span>
+              <button id="btn-credits-menu" class="btn-credits-chip" type="button">ⓘ ОБ АВТОРАХ</button>
+            </div>
+            <div class="keys-help">
+              <span><b>WASD / ↑←↓→</b> — езда</span>
+              <span><b>ЛКМ / Space</b> — стрельба</span>
+              <span><b>Shift / ПКМ</b> — Фокус (слоу-мо)</span>
+              <span><b>E</b> — сервис · <b>M</b> — музыка</span>
+              <span><b>N</b> — след. сектор · <b>1–4</b> — меню</span>
+              <span><b>Esc / P</b> — пауза</span>
+            </div>
+          </div>
+        </section>
+      </div>
+    </aside>
+  </div>
+
+  <!-- МОДАЛЬНОЕ ОКНО: О РАЗРАБОТЧИКЕ И ПОДДЕРЖКЕ (RuStore-минимум) -->
+  <div id="credits-overlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="credits-title">
+    <div class="terminal-modal credits-modal">
+      <div class="credits-head">
+        <div>
+          <div class="modal-tag">VAULT RUNNER // DEVELOPERS</div>
+          <h2 id="credits-title">О РАЗРАБОТЧИКАХ</h2>
+        </div>
+        <button id="btn-credits-close-x" class="icon-btn" type="button" aria-label="Закрыть">✕</button>
+      </div>
+
+      <div class="credits-grid">
+        <article class="author-card author-human">
+          <div class="author-top">
+            <div class="author-avatar avatar-human" aria-hidden="true">
+              <svg viewBox="0 0 44 44" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect x="2" y="2" width="40" height="40" rx="7" fill="#1b1509" stroke="#ffb84d" stroke-width="2"/>
+                <circle cx="22" cy="17" r="7" stroke="#ffb84d" stroke-width="2" fill="#2a200d"/>
+                <path d="M10 35C11.5 29 16 26 22 26C28 26 32.5 29 34 35" stroke="#ffb84d" stroke-width="2" stroke-linecap="round"/>
+                <path d="M8 9H13M31 9H36" stroke="#39ff88" stroke-width="1.5" stroke-linecap="round"/>
+              </svg>
+            </div>
+            <div>
+              <div class="author-role-tag">РАЗРАБОТЧИК И ПОДДЕРЖКА</div>
+              <h3 class="author-name">Дмитрий Антонов</h3>
+              <div class="author-handle">Независимый разработчик</div>
+            </div>
+          </div>
+          <p class="author-bio">
+            По вопросам работы игры, предложениям и обратной связи пишите на электронную почту:
+          </p>
+          <div class="author-links">
+            <a class="contact-chip" href="mailto:dimaa@dimaa.ru">
+              <span class="chip-ico">✉</span><span>dimaa@dimaa.ru</span>
+            </a>
+            <a class="contact-chip ai" href="privacy.html">
+              <span class="chip-ico">🔒</span><span>Политика конфиденциальности</span>
+            </a>
+          </div>
+        </article>
+
+        <article class="author-card author-ai">
+          <div class="author-top">
+            <div class="author-avatar avatar-ai" aria-hidden="true">
+              <svg viewBox="0 0 44 44" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect x="2" y="2" width="40" height="40" rx="7" fill="#071910" stroke="#39ff88" stroke-width="2"/>
+                <rect x="11" y="11" width="22" height="22" rx="4" fill="#0d291a" stroke="#39ff88" stroke-width="1.8"/>
+                <circle cx="18" cy="21" r="2.2" fill="#39ff88"/>
+                <circle cx="26" cy="21" r="2.2" fill="#39ff88"/>
+                <path d="M17 27H27" stroke="#ffb84d" stroke-width="1.8" stroke-linecap="round"/>
+                <path d="M22 5V11M22 33V39M5 22H11M33 22H39" stroke="#39ff88" stroke-width="1.6" stroke-linecap="round"/>
+              </svg>
+            </div>
+            <div>
+              <div class="author-role-tag ai">ПРОГРАММИСТ · ДВИЖОК И ЗВУК</div>
+              <h3 class="author-name">AICoder_Alfa</h3>
+              <div class="author-handle">HTML5 Canvas 2D · Web Audio API</div>
+            </div>
+          </div>
+          <p class="author-bio">
+            Игра работает полностью автономно, не требует регистрации и не собирает персональные данные.
+            Прогресс хранится локально на вашем устройстве.
+          </p>
+        </article>
+      </div>
+
+      <div class="credits-footer">
+        <span class="credits-stamp">VAULT RUNNER v1.0 · 2026</span>
+        <button id="btn-credits-close" class="btn-primary" type="button">✕ ЗАКРЫТЬ</button>
+      </div>
+    </div>
+  </div>
+
+  <script defer src="js/audio.js?v=21"></script>
+  <script defer src="js/world.js?v=21"></script>
+  <script defer src="js/game.js?v=21"></script>
+</body>
+</html>
