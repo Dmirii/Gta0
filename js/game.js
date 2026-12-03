@@ -5079,7 +5079,10 @@ let cheatBuffer = ''; // буфер для ввода чит-кодов клав
 
   function drawMissionCompass() {
     const nav = getMissionNavigationTarget();
-    if (!nav) return;
+    if (!nav) {
+      hideMissionCompassHTML();
+      return;
+    }
     const { target, color, label } = nav;
     const z = effectiveZoom();
     const sx = viewW / 2 + (target.x - cam.x) * z;
@@ -5127,6 +5130,39 @@ let cheatBuffer = ''; // буфер для ввода чит-кодов клав
     ctx.font = 'bold 10px monospace';
     ctx.textAlign = 'center';
     ctx.fillText(`${label} ${meters}м`, cx, cy + 18);
+
+    // HTML-компас поверх всего (стрелка направления к цели)
+    updateMissionCompassHTML(nav, meters, ang);
+  }
+
+  function updateMissionCompassHTML(nav, meters, ang) {
+    const el = document.getElementById('mission-compass');
+    const lbl = document.getElementById('compass-label');
+    const dst = document.getElementById('compass-dist');
+    if (!el || !lbl || !dst) return;
+
+    el.classList.remove('hidden');
+    lbl.textContent = nav.label;
+    dst.textContent = meters + ' м';
+
+    // Цвет стрелки по типу цели
+    let color = '#38e8ff';
+    if (nav.color) color = nav.color;
+    const arrow = el.querySelector('.compass-arrow');
+    if (arrow) {
+      arrow.style.borderTopColor = color;
+      arrow.style.boxShadow = `0 0 14px rgba(${color === '#38e8ff' ? '56, 232, 255' : '255, 184, 77'}, 0.8)`;
+    }
+
+    // Поворот стрелки к цели (если угол известен)
+    if (typeof ang === 'number') {
+      el.style.transform = `translate(-50%, -50%) rotate(${ang}rad)`;
+    }
+  }
+
+  function hideMissionCompassHTML() {
+    const el = document.getElementById('mission-compass');
+    if (el) el.classList.add('hidden');
   }
 
   function renderMinimap(mCtx, mw, mh) {

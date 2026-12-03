@@ -2432,6 +2432,64 @@ kbd {
   #modal-logo { max-height: 112px; }
 }
 
+/* ==================== МИССИОННЫЙ КОМПАС (стрелка направления) ==================== */
+.mission-compass {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 50;
+  pointer-events: none;
+  width: 160px;
+  height: 160px;
+  margin-top: -80px;
+  margin-left: -80px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.mission-compass.hidden {
+  display: none !important;
+}
+
+.compass-arrow {
+  position: relative;
+  width: 0;
+  height: 0;
+  border-left: 14px solid transparent;
+  border-right: 14px solid transparent;
+  border-top: 24px solid #38e8ff;
+  box-shadow: 0 0 14px rgba(56, 232, 255, 0.8);
+  filter: drop-shadow(0 0 6px rgba(56, 232, 255, 0.6));
+}
+
+.compass-arrow::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  left: -6px;
+  width: 0;
+  height: 0;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-top: 10px solid rgba(56, 232, 255, 0.3);
+}
+
+.compass-label {
+  margin-top: 8px;
+  font: bold 11px 'Courier New', monospace;
+  color: #38e8ff;
+  letter-spacing: 0.08em;
+  text-shadow: 0 0 8px rgba(56, 232, 255, 0.6);
+  text-transform: uppercase;
+}
+
+.compass-dist {
+  font: 10px 'Courier New', monospace;
+  color: #d8ff4d;
+  text-shadow: 0 0 6px rgba(216, 255, 77, 0.5);
+}
+
 /* ==================== CREDITS / ОБ АВТОРАХ ==================== */
 .bezel-credits-btn {
   appearance: none;
