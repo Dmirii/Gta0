@@ -226,6 +226,8 @@
   // Состояние сессии: 'menu' | 'playing' | 'paused' | 'dead' | 'deadend'
   let gameState = 'menu';
   let deadendTriggered = false; // игрок доехал до завала в секторе 05
+let godMode = false; // режим бога (iddqd) — бессмертие для тестирования
+let cheatBuffer = ''; // буфер для ввода чит-кодов клавиатурой
   let elapsed = 0;
   let uiTimer = 0;
   let geigerTimer = 0;
@@ -1796,7 +1798,8 @@
       matrixLvl: saved.matrixLvl,
       shootCd: 0,
       missileCd: 0,
-      inDepot: true
+      inDepot: true,
+      godMode: false
     };
 
     const spec = getCarSpec();
@@ -3013,6 +3016,7 @@
 
   function damagePlayer(dmg, isRad) {
     if (!player || gameState !== 'playing') return;
+    if (player.godMode) return; // режим бога — урон не наносится
     player.hp -= dmg;
     // Целковость груза падает при уроне во время доставки
     if (mission && mission.type === 'deliver' && mission.stage === 'transit') {
@@ -5507,6 +5511,20 @@
     else if (e.code === 'Digit2') switchTab('garage');
     else if (e.code === 'Digit3') switchTab('missions');
     else if (e.code === 'Digit4') switchTab('menu');
+  });
+
+  // Чит-код iddqd — режим бога (бессмертие) для тестирования
+  // Обрабатывается независимо от основных действий клавиатуры
+  window.addEventListener('keydown', (e) => {
+    if (e.key && e.key.length === 1) {
+      cheatBuffer = (cheatBuffer + e.key.toLowerCase()).slice(-5);
+      if (cheatBuffer.endsWith('iddqd') && !godMode && player) {
+        godMode = true;
+        player.godMode = true;
+        addLog('ЧИТ iddqd: РЕЖИМ БОГА АКТИВЕН (бессмертие)', 'matrix');
+        AudioFX.unlock();
+      }
+    }
   });
 
   window.addEventListener('keyup', (e) => {
