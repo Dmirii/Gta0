@@ -5087,6 +5087,33 @@ let cheatBuffer = ''; // буфер для ввода чит-кодов клав
     const meters = Math.round(dist(player, target) / 10);
     const inView = sx > 36 && sx < viewW - 36 && sy > 60 && sy < viewH - 36;
 
+    // Угол от игрока к цели (всегда вычисляем)
+    const ang = Math.atan2(target.y - player.y, target.x - player.x);
+
+    // Стрелка направления — всегда рисуется из центра экрана
+    const ccx = viewW / 2;
+    const ccy = viewH / 2 - 30;
+
+    ctx.save();
+    ctx.translate(ccx, ccy);
+    ctx.rotate(ang);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(14, 0);
+    ctx.lineTo(-10, -8);
+    ctx.lineTo(-5, 0);
+    ctx.lineTo(-10, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Дистанция под стрелкой (всегда)
+    ctx.fillStyle = color;
+    ctx.font = 'bold 10px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(`${label} ${meters}м`, ccx, ccy + 22);
+
+    // Если цель в зоне видимости — метка у самой цели
     if (inView) {
       const pulse = 11 + Math.sin(elapsed * 5) * 2;
       ctx.save();
@@ -5102,31 +5129,7 @@ let cheatBuffer = ''; // буфер для ввода чит-кодов клав
       ctx.textAlign = 'center';
       ctx.fillText(label, sx, sy - 17);
       ctx.restore();
-      return;
     }
-
-    const ang = Math.atan2(target.y - player.y, target.x - player.x);
-    const pad = 42;
-    const cx = clamp(sx, pad, viewW - pad);
-    const cy = clamp(sy, 60, viewH - pad);
-
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(ang);
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(12, 0);
-    ctx.lineTo(-8, -7);
-    ctx.lineTo(-4, 0);
-    ctx.lineTo(-8, 7);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-
-    ctx.fillStyle = color;
-    ctx.font = 'bold 10px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(`${label} ${meters}м`, cx, cy + 18);
   }
 
   function renderMinimap(mCtx, mw, mh) {
