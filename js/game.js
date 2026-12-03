@@ -39,6 +39,8 @@
       turn: 3.45,
       ramMult: 0.08,
       ammoStart: 70,
+      fuelStart: 100,
+      fuelDrain: 12,
       fill: '#4c5c56',
       trim: '#e4c94b',
       stripe: '#2e6f9e',
@@ -58,6 +60,8 @@
       turn: 3.12,
       ramMult: 0.11,
       ammoStart: 95,
+      fuelStart: 110,
+      fuelDrain: 14,
       fill: '#465359',
       trim: '#ffd05c',
       stripe: '#26619c',
@@ -77,6 +81,8 @@
       turn: 2.82,
       ramMult: 0.15,
       ammoStart: 120,
+      fuelStart: 120,
+      fuelDrain: 16,
       fill: '#2e5d84',
       trim: '#f5c842',
       stripe: '#1b3854',
@@ -96,6 +102,8 @@
       turn: 2.48,
       ramMult: 0.24,
       ammoStart: 150,
+      fuelStart: 140,
+      fuelDrain: 20,
       fill: '#4d443d',
       trim: '#ffb03b',
       stripe: '#2f2924',
@@ -115,6 +123,8 @@
       turn: 3.35,
       ramMult: 0.17,
       ammoStart: 180,
+      fuelStart: 160,
+      fuelDrain: 24,
       fill: '#141f1c',
       trim: '#39ff88',
       stripe: '#0c3022',
@@ -318,6 +328,8 @@
     uiFocusVal: document.getElementById('ui-focus-val'),
     uiFocusFill: document.getElementById('ui-focus-fill'),
     uiRadVal: document.getElementById('ui-rad-val'),
+    uiFuelVal: document.getElementById('ui-fuel-val'),
+    uiFuelFill: document.getElementById('ui-fuel-fill'),
     uiRadFill: document.getElementById('ui-rad-fill'),
     uiAmmo: document.getElementById('ui-ammo'),
     uiCaps: document.getElementById('ui-caps'),
@@ -1766,6 +1778,8 @@
       maxFocus: 100,
       rad: 0,
       ammo: 70,
+      fuel: 100,
+      maxFuel: 100,
       caps: saved.caps,
       score: 0,
       kills: 0,
@@ -1790,6 +1804,8 @@
     player.hp = spec.maxHp;
     player.maxFocus = spec.maxFocus;
     player.focus = spec.maxFocus;
+    player.maxFuel = spec.fuelStart;
+    player.fuel = spec.fuelStart;
     player.ammo = spec.ammoStart;
 
     enemies = [];
@@ -1896,7 +1912,7 @@
 
   // ==================== МИССИИ ====================
   function pickNextMission(isFirst) {
-    const types = isFirst ? ['collect'] : ['collect', 'hunt', 'hack', 'survive'];
+    const types = isFirst ? ['collect'] : ['collect', 'hunt', 'hack', 'survive', 'deliver', 'boss-hunt'];
     const type = types[Math.floor(Math.random() * types.length)];
     const tier = 1 + Math.floor(player.missionsDone / 2);
     const classBonus = player.carClass * 16;
@@ -1914,6 +1930,36 @@
         elapsed: 0,
         minTime: 45,
         reward: Math.round((50 + tier * 20 + classBonus) * mult)
+      };
+    } else if (type === 'deliver') {
+      // Доставка груза: забрать в точке A, доставить в точку B через чекпоинты
+      const start = world.pickRoadSpawn(player, 300);
+      const end = world.pickRoadSpawn(player, 300);
+      const checkpoints = [];
+      const nCp = 2 + Math.min(2, tier);
+      for (let i = 0; i < nCp; i++) {
+        const t = (i + 1) / (nCp + 1);
+        checkpoints.push({
+          x: start.x + (end.x - start.x) * t + (Math.random() - 0.5) * 200,
+          y: start.y + (end.y - start.y) * t + (Math.random() - 0.5) * 200,
+          taken: false
+        });
+      }
+      mission = {
+        type: 'deliver',
+        stage: 'pickup', // pickup -> transit -> delivered
+        title: 'Доставка груза',
+        desc: `Заберите груз в точке А и доставьте в точку Б, не повредив машину.`,
+        start: { x: start.x, y: start.y },
+        end: { x: end.x, y: end.y },
+        checkpoints,
+        currentCp: 0,
+        cargoIntegrity: 100,
+        progress: 0,
+        elapsed: 0,
+        minTime: 60,
+        reward: Math.round((70 + tier * 30 + classBonus) * mult),
+        failed: false
       };
     } else if (type === 'hunt') {
       const goal = Math.min(7, 3 + Math.floor((tier + player.carClass) / 2));
@@ -1941,6 +1987,24 @@
         minTime: 25,
         reward: Math.round((80 + tier * 25 + classBonus) * mult)
       };
+    } else if (type === 'boss-hunt') {
+      // Охота на босса: появляется мощный враг с賞ой за голову
+      const bossPos = world.pickRoadSpawn(player, 500);
+      const bossTier = Math.min(5, 2 + Math.floor(tier / 2));
+      mission = {
+        type: 'boss-hunt',
+        title: 'Охота на босса',
+        desc: `Уничтожьте босса MK-${bossTier} в отмеченной точке. В награде — ${Math.round((120 + tier * 40 + classBonus) * mult)} ₵.`,
+        target: { x: bossPos.x, y: bossPos.y, name: 'БОСС', radius: 120 },
+        bossTier,
+        bossSpawned: false,
+        bossKilled: false,
+        progress: 0,
+        elapsed: 0,
+        minTime: 90,
+        reward: Math.round((120 + tier * 40 + classBonus) * mult)
+      };
+      addLog('КОНТРАКТ: БОСС ВЫЯВЛЕН В СЕКТОРЕ · УНИЧТОЖЬТЕ ЕГО', 'warn');
     } else {
       const goal = 18 + tier * 3;
       mission = {
@@ -1971,7 +2035,7 @@
     player.focus = player.maxFocus;
     player.trace = Math.max(0, player.trace - 1);
     AudioFX.missionDone();
-    if (prevType === 'hack' || prevType === 'survive') {
+    if (prevType === 'hack' || prevType === 'survive' || prevType === 'boss-hunt') {
       driverAwakenNeo(2.6, pickQuote(DRIVER_QUOTES.neo));
     } else {
       driverDrinkCanteen(pickQuote(DRIVER_QUOTES.mission));
@@ -2279,6 +2343,7 @@
       : player.maxHp;
     player.rad = 0;
     player.ammo = Math.max(player.ammo + (emergencyFree ? 22 : 35), spec.ammoStart);
+    player.fuel = player.maxFuel; // Полный бак при сервисе
     player.trace = Math.max(0, player.trace - 1);
     AudioFX.upgrade();
     driverDrinkCanteen(pickQuote(DRIVER_QUOTES.depot));
@@ -2765,6 +2830,20 @@
       });
     }
 
+    // Расход топлива при движении
+    if (player.fuel > 0) {
+      const speedRatio = clamp(curSpd / Math.max(1, spec.maxSpeed), 0, 1.15);
+      const drain = spec.fuelDrain * dt * (0.3 + 0.7 * speedRatio) * (1 + throttleAmt * 0.5);
+      player.fuel = Math.max(0, player.fuel - drain);
+    }
+
+    // Если топливо кончилось — двигатель заглушён, управление только накат
+    if (player.fuel <= 0 && throttleAmt > 0.1) {
+      player.vx *= 0.92;
+      player.vy *= 0.92;
+      if (Math.random() < 0.15) addLog('ТОПЛИВО НА НУЛЕ · ЗАПРАВЬТЕСЬ В ДЕПО', 'warn');
+    }
+
     // Зелёные цифровые следы при активной Матрице
     if (matrixActive && curSpd > 40 && Math.random() < 0.45) {
       ghosts.push({
@@ -2935,6 +3014,11 @@
   function damagePlayer(dmg, isRad) {
     if (!player || gameState !== 'playing') return;
     player.hp -= dmg;
+    // Целковость груза падает при уроне во время доставки
+    if (mission && mission.type === 'deliver' && mission.stage === 'transit') {
+      mission.cargoIntegrity = Math.max(0, mission.cargoIntegrity - dmg * 2);
+      addFloatText(player.x, player.y - 20, `ГРУЗ -${dmg * 2}%`, '#ff4d5a');
+    }
     if (!isRad) {
       AudioFX.hit(true);
       shakeAmt = Math.min(10, shakeAmt + 3.2);
@@ -3378,6 +3462,49 @@
     } else if (mission.type === 'survive') {
       mission.progress = Math.min(mission.goal, mission.progress + dt);
       if (mission.progress >= mission.goal && mission.elapsed >= (mission.minTime || 0)) completeMission();
+    } else if (mission.type === 'deliver') {
+      // Доставка груза: этапы pickup -> transit -> delivered
+      if (mission.failed) return;
+      if (mission.cargoIntegrity <= 0) {
+        mission.failed = true;
+        addLog('ГРУЗ ПОВРЕЖДЁН · ДОСТАВКА СОРВАНА', 'warn');
+        return;
+      }
+
+      if (mission.stage === 'pickup') {
+        const d = dist(player, mission.start);
+        if (d < 60) {
+          mission.stage = 'transit';
+          mission.currentCp = 0;
+          addLog('ГРУЗ ЗАБРАН · ДОСТАВЛЯЙТЕ В ТОЧКУ Б', 'warn');
+        } else {
+          mission.progress = Math.min(100, Math.max(mission.progress || 0, 100 - Math.round(d / 10)));
+        }
+      } else if (mission.stage === 'transit') {
+        // Пройти чекпоинты, потом финиш
+        const cp = mission.checkpoints[mission.currentCp];
+        if (cp && !cp.taken && dist(player, cp) < 50) {
+          cp.taken = true;
+          mission.currentCp++;
+          addLog(`ЧЕКПОИНТ ${mission.currentCp} / ${mission.checkpoints.length}`, 'matrix');
+        }
+        const dToFinish = dist(player, mission.end);
+        if (dToFinish < 60 && mission.currentCp >= mission.checkpoints.length) {
+          completeMission();
+        }
+      }
+    } else if (mission.type === 'boss-hunt') {
+      // Спавн босса при приближении к точке контракта
+      if (!mission.bossSpawned && dist(player, mission.target) <= mission.target.radius) {
+        spawnEnemy('boss', mission.bossTier);
+        mission.bossSpawned = true;
+        addLog('БОСС ВЫШЕЛ НА ПЕРЕХВАТ · УНИЧТОЖЬТЕ ЕГО', 'warn');
+      }
+      // Проверка: босс убит?
+      if (mission.bossSpawned && !enemies.some((e) => e.kind === 'boss')) {
+        mission.bossKilled = true;
+        completeMission();
+      }
     }
   }
 
@@ -4930,6 +5057,19 @@
       }
       return { target: near, color: '#ff4d5a', label: 'ВРАГ' };
     }
+    if (mission.type === 'deliver') {
+      if (mission.stage === 'pickup') {
+        return { target: mission.start, color: '#ffb84d', label: 'ГРУЗ А' };
+      }
+      if (mission.stage === 'transit') {
+        const cp = mission.checkpoints[mission.currentCp];
+        if (cp && !cp.taken) return { target: cp, color: '#ffb84d', label: `ЧЕКПОИНТ ${mission.currentCp + 1}` };
+        return { target: mission.end, color: '#39ff88', label: 'ТОЧКА Б' };
+      }
+    }
+    if (mission.type === 'boss-hunt') {
+      return { target: mission.target, color: '#ff4d5a', label: 'БОСС' };
+    }
     return null;
   }
 
@@ -5120,6 +5260,11 @@
     el.uiRadVal.textContent = `${Math.round(radPct)}%`;
     el.uiRadFill.style.width = `${radPct}%`;
 
+    const fuelPct = clamp((player.fuel / player.maxFuel) * 100, 0, 100);
+    el.uiFuelVal.textContent = `${Math.round(fuelPct)}%`;
+    el.uiFuelFill.style.width = `${fuelPct}%`;
+    el.uiFuelFill.classList.toggle('low', fuelPct < 25);
+
     el.uiAmmo.textContent = player.ammo;
     el.uiCaps.textContent = `${player.caps} ₵`;
     el.uiScore.textContent = Math.floor(player.score);
@@ -5166,9 +5311,13 @@
       const lateTag = ready ? '' : ' (ранее)';
       const progText = mission.type === 'collect'
         ? (mission.stage === 'return' ? (ready ? 'В ДЕПО!' : 'РАНО — ждите разрешения') : `${mission.progress} / ${mission.goal}`)
-        : (mission.type === 'hack' || mission.type === 'survive'
-          ? `${mission.progress.toFixed(1)}с / ${mission.goal}с${lateTag}`
-          : `${mission.progress} / ${mission.goal}${lateTag}`);
+        : (mission.type === 'deliver'
+          ? (mission.stage === 'pickup' ? `ЗАБРАТЬ ГРУЗ (цел. ${mission.cargoIntegrity}%)` : `ДОСТАВИТЬ ГРУЗ (цел. ${mission.cargoIntegrity}%)`)
+          : (mission.type === 'boss-hunt'
+            ? mission.bossKilled ? 'БОСС УНИЧТОЖЕН' : 'ВЫТЯНИТЕ БОССА'
+            : (mission.type === 'hack' || mission.type === 'survive'
+              ? `${mission.progress.toFixed(1)}с / ${mission.goal}с${lateTag}`
+              : `${mission.progress} / ${mission.goal}${lateTag}`)));
 
       const fillPct = mission.type === 'collect' && mission.stage === 'return'
         ? 100
