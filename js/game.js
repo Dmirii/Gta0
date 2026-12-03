@@ -5079,10 +5079,7 @@ let cheatBuffer = ''; // буфер для ввода чит-кодов клав
 
   function drawMissionCompass() {
     const nav = getMissionNavigationTarget();
-    if (!nav) {
-      hideMissionCompassHTML();
-      return;
-    }
+    if (!nav) return;
     const { target, color, label } = nav;
     const z = effectiveZoom();
     const sx = viewW / 2 + (target.x - cam.x) * z;
@@ -5130,45 +5127,6 @@ let cheatBuffer = ''; // буфер для ввода чит-кодов клав
     ctx.font = 'bold 10px monospace';
     ctx.textAlign = 'center';
     ctx.fillText(`${label} ${meters}м`, cx, cy + 18);
-
-    // HTML-компас поверх всего (стрелка направления к цели)
-    updateMissionCompassHTML(nav, meters, ang);
-  }
-
-  function updateMissionCompassHTML(nav, meters, ang) {
-    const el = document.getElementById('mission-compass');
-    const lbl = document.getElementById('compass-label');
-    const dst = document.getElementById('compass-dist');
-    if (!el || !lbl || !dst) return;
-
-    el.classList.remove('hidden');
-    lbl.textContent = nav.label;
-    dst.textContent = meters + ' м';
-
-    // Стрелка всегда одного цвета (белого)
-    const arrow = el.querySelector('.compass-arrow');
-    if (arrow) {
-      arrow.style.borderTopColor = '#ffffff';
-      arrow.style.boxShadow = '0 0 16px rgba(255, 255, 255, 0.9)';
-    }
-
-    // Цветная точка-маркер цели (цвет зависит от типа цели)
-    const dot = document.getElementById('compass-dot');
-    const glow = document.getElementById('compass-glow');
-    let color = '#38e8ff';
-    if (nav.color) color = nav.color;
-    if (dot) dot.style.backgroundColor = color;
-    if (glow) glow.style.backgroundColor = color;
-
-    // Поворот стрелки к цели (если угол известен)
-    if (typeof ang === 'number') {
-      el.style.transform = `translate(-50%, -50%) rotate(${ang}rad)`;
-    }
-  }
-
-  function hideMissionCompassHTML() {
-    const el = document.getElementById('mission-compass');
-    if (el) el.classList.add('hidden');
   }
 
   function renderMinimap(mCtx, mw, mh) {
