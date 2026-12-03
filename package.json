@@ -1,0 +1,24 @@
+{
+  "name": "gta0",
+  "version": "1.0.0",
+  "description": "<p align=\"center\">   <img src=\"assets/logo.png\" alt=\"VAULT RUNNER\" width=\"680\"> </p>",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "test-bot": "node scripts/test-bot.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Dmirii/Gta0.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/Dmirii/Gta0/issues"
+  },
+  "homepage": "https://github.com/Dmirii/Gta0#readme",
+  "devDependencies": {
+    "jsdom": "^31.0.1"
+  }
+}
