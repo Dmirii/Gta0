@@ -15,7 +15,8 @@
     { id: 'road-warrior', title: 'Дорожный боец', desc: 'Уничтожить 25 машин.', progress: p => `${Math.min(p.totalKills, 25)} / 25`, test: p => p.totalKills >= 25 },
     { id: 'wasteland-runner', title: 'За пределами города', desc: 'Открыть сектор 02.', progress: (_p, s) => `${s.maxSector >= 1 ? 1 : 0} / 1`, test: (_p, s) => s.maxSector >= 1 },
     { id: 'core-breaker', title: 'В сердце Системы', desc: 'Открыть сектор 04.', progress: (_p, s) => `${s.maxSector >= 3 ? 1 : 0} / 1`, test: (_p, s) => s.maxSector >= 3 },
-    { id: 'fully-tuned', title: 'Идеальная сборка', desc: 'Максимально улучшить весь гараж.', progress: p => `${p.carClass === 4 && p.engineLvl === 4 && p.weaponLvl === 4 && p.missileLvl === 3 && p.armorLvl === 4 && p.matrixLvl === 4 ? 1 : 0} / 1`, test: p => p.carClass === 4 && p.engineLvl === 4 && p.weaponLvl === 4 && p.missileLvl === 3 && p.armorLvl === 4 && p.matrixLvl === 4 }
+    { id: 'fully-tuned', title: 'Идеальная сборка', desc: 'Максимально улучшить весь гараж.', progress: p => `${p.carClass === 4 && p.engineLvl === 4 && p.weaponLvl === 4 && p.missileLvl === 3 && p.armorLvl === 4 && p.matrixLvl === 4 ? 1 : 0} / 1`, test: p => p.carClass === 4 && p.engineLvl === 4 && p.weaponLvl === 4 && p.missileLvl === 3 && p.armorLvl === 4 && p.matrixLvl === 4 },
+    { id: 'pedestrian', title: 'Пешеход', desc: 'Достичь Запретной зоны и оставить машину перед завалом.', progress: (_p, s) => `${s.maxSector >= 4 ? 1 : 0} / 1`, test: (_p, s) => s.maxSector >= 4 }
   ];
 
   const TUTORIAL_STEPS = [
@@ -184,6 +185,7 @@
   const LOOT_POOL = ['ammo', 'ammo', 'caps', 'caps', 'medkit', 'focus', 'radaway', 'module'];
   const MATRIX_CHARS = '0123456789ABCDEFアイウエオカキクケコサシスセソタチツテト';
   const SECTORS = WorldMod.SECTORS || [{ index: 0, id: 'downtown', code: '01', name: 'НОЧНОЙ ДАУНТАУН', shortName: '01 ДАУНТАУН', weather: 'rain', capsMult: 1.0, threatBonus: 0, ambient: '#26303d' }];
+  const TILE = 128; // размер клетки мира (см. world.js)
 
   // ==================== СОСТОЯНИЕ ИГРЫ ====================
   let currentSector = 0;
@@ -211,8 +213,9 @@
   let viewH = 600;
   let dpr = 1;
 
-  // Состояние сессии: 'menu' | 'playing' | 'paused' | 'dead'
+  // Состояние сессии: 'menu' | 'playing' | 'paused' | 'dead' | 'deadend'
   let gameState = 'menu';
+  let deadendTriggered = false; // игрок доехал до завала в секторе 05
   let elapsed = 0;
   let uiTimer = 0;
   let geigerTimer = 0;
@@ -1662,8 +1665,14 @@
     maxSector = Math.max(maxSector, currentSector);
     sectorContracts = 0;
     sectorReadyNext = false;
+    deadendTriggered = false;
     runSeed = (runSeed + 31 + Math.floor(Math.random() * 113)) % 10000;
     world = WorldMod.createWorld(currentSector, runSeed);
+
+    // Предупреждение перед входом в Ядро Системы (сектор 04) — рекомендация отремонтироваться
+    if (currentSector === 3 && player.hp < player.maxHp * 0.5) {
+      addLog('ВНИМАНИЕ: перед Ядром рекомендуется ремонт в Бункере-Депо.', 'warn');
+    }
 
     // Переносим игрока в Бункер-Депо нового сектора с сохранением всего прогресса заезда
     player.x = world.depot.x;
@@ -1902,6 +1911,8 @@
         desc: `Соберите ${goal} контейнера лута и доставьте данные в Бункер-Депо.`,
         progress: 0,
         goal,
+        elapsed: 0,
+        minTime: 45,
         reward: Math.round((50 + tier * 20 + classBonus) * mult)
       };
     } else if (type === 'hunt') {
@@ -1912,6 +1923,8 @@
         desc: `Уничтожьте ${goal} вражеских машин (рейдеров, броневики или Агентов).`,
         progress: 0,
         goal,
+        elapsed: 0,
+        minTime: 60,
         reward: Math.round((65 + tier * 25 + classBonus) * mult)
       };
     } else if (type === 'hack') {
@@ -1924,6 +1937,8 @@
         ambushTriggered: false,
         progress: 0,
         goal: 5.5,
+        elapsed: 0,
+        minTime: 25,
         reward: Math.round((80 + tier * 25 + classBonus) * mult)
       };
     } else {
@@ -1934,6 +1949,8 @@
         desc: `Выживите под преследованием Системы в течение ${goal} сек.`,
         progress: 0,
         goal,
+        elapsed: 0,
+        minTime: goal,
         reward: Math.round((75 + tier * 25 + classBonus) * mult)
       };
       player.trace = Math.max(player.trace, 3);
@@ -2619,6 +2636,22 @@
       if (traceDecayTimer > 28) {
         traceDecayTimer = 0;
         player.trace = Math.max(0, player.trace - 1);
+      }
+    }
+
+    // Достигнут завал в секторе 05 «Запретная зона» — машина больше не едет
+    if (currentSector === 4 && !deadendTriggered && player) {
+      const deadEndX = 10.5 * TILE;
+      const deadEndY = 6.0 * TILE;
+      if (dist(player, { x: deadEndX, y: deadEndY }) < 130) {
+        deadendTriggered = true;
+        gameState = 'deadend';
+        player.vx = 0;
+        player.vy = 0;
+        setOverlayState('deadend');
+        AudioFX.missionDone();
+        driverAwakenNeo(3.0, 'МАШИНА БОЛЬШЕ НЕ ЕДЕТ · ПЕШКОМ ДО ПОРТА');
+        addLog('ЗАВАЛ ВПЕРЁД · ДАЛЬШЕ ТОЛЬКО ПЕШКОМ', 'warn');
       }
     }
 
@@ -3330,8 +3363,9 @@
 
   function updateMission(dt) {
     if (!mission) return;
+    mission.elapsed = Math.min(mission.minTime || 0, (mission.elapsed || 0) + dt);
     if (mission.type === 'collect' && mission.stage === 'return') {
-      if (player.inDepot) completeMission();
+      if (player.inDepot && mission.elapsed >= (mission.minTime || 0)) completeMission();
     } else if (mission.type === 'hack' && mission.target) {
       if (dist(player, mission.target) <= mission.target.radius) {
         mission.progress = Math.min(mission.goal, mission.progress + dt);
@@ -3339,11 +3373,11 @@
           mission.ambushTriggered = true;
           spawnAmbushWave(2, 'Сигнал взлома перехвачен — отряды идут на терминал!');
         }
-        if (mission.progress >= mission.goal) completeMission();
+        if (mission.progress >= mission.goal && mission.elapsed >= (mission.minTime || 0)) completeMission();
       }
     } else if (mission.type === 'survive') {
       mission.progress = Math.min(mission.goal, mission.progress + dt);
-      if (mission.progress >= mission.goal) completeMission();
+      if (mission.progress >= mission.goal && mission.elapsed >= (mission.minTime || 0)) completeMission();
     }
   }
 
@@ -5128,11 +5162,13 @@
 
     // Миссия
     if (mission) {
+      const ready = mission.elapsed >= (mission.minTime || 0);
+      const lateTag = ready ? '' : ' (ранее)';
       const progText = mission.type === 'collect'
-        ? (mission.stage === 'return' ? 'В ДЕПО!' : `${mission.progress} / ${mission.goal}`)
+        ? (mission.stage === 'return' ? (ready ? 'В ДЕПО!' : 'РАНО — ждите разрешения') : `${mission.progress} / ${mission.goal}`)
         : (mission.type === 'hack' || mission.type === 'survive'
-          ? `${mission.progress.toFixed(1)}с / ${mission.goal}с`
-          : `${mission.progress} / ${mission.goal}`);
+          ? `${mission.progress.toFixed(1)}с / ${mission.goal}с${lateTag}`
+          : `${mission.progress} / ${mission.goal}${lateTag}`);
 
       const fillPct = mission.type === 'collect' && mission.stage === 'return'
         ? 100
@@ -5176,7 +5212,7 @@
       if (el.modalLogoWrap) el.modalLogoWrap.classList.remove('hidden');
       el.modalTitle.classList.add('hidden');
       el.modalTitle.textContent = 'VAULT RUNNER';
-      el.modalSub.innerHTML = 'Постапокалиптический мегаполис под скрытым кодом Системы. Гоняй по 4 секторам-биомам, собирай крышки, улучшай машину в Бункере-Депо и замедляй время в режиме <strong>Цифрового Фокуса</strong>.';
+      el.modalSub.innerHTML = 'Постапокалиптический мегаполис под скрытым кодом Системы. Гоняй по секторам-биомам, собирай крышки, улучшай машину в Бункере-Депо и замедляй время в режиме <strong>Цифрового Фокуса</strong>. Добирайся до Запретной зоны — дальше только пешком.';
       el.btnPlay.textContent = '▶ ВЪЕХАТЬ В ПУСТОШЬ';
       el.btnRestartModal.classList.add('hidden');
     } else if (state === 'paused') {
@@ -5193,6 +5229,13 @@
       el.modalTitle.classList.remove('hidden');
       el.modalTitle.textContent = 'СИГНАЛ ПОТЕРЯН // МАШИНА УНИЧТОЖЕНА';
       el.modalSub.textContent = `Итог заезда: Счёт ${Math.floor(player.score)} · Фраги ${player.kills} · Контракты ${player.missionsDone} · Рекорд ${bestScore}.`;
+      el.btnPlay.textContent = '↻ НОВЫЙ ЗАЕЗД (ENTER)';
+      el.btnRestartModal.classList.add('hidden');
+    } else if (state === 'deadend') {
+      if (el.modalLogoWrap) el.modalLogoWrap.classList.add('hidden');
+      el.modalTitle.classList.remove('hidden');
+      el.modalTitle.textContent = 'ЗАПРЕТНАЯ ЗОНА // ТУПИК';
+      el.modalSub.textContent = `Машина цела, но путь перекрыт завалом. Водитель покидает салон и идёт пешком к порту — у причала ждёт катер «Прорыв». Итог заезда: Счёт ${Math.floor(player.score)} · Фраги ${player.kills} · Контракты ${player.missionsDone} · Сектор ${currentSector + 1} из ${SECTORS.length}.`;
       el.btnPlay.textContent = '↻ НОВЫЙ ЗАЕЗД (ENTER)';
       el.btnRestartModal.classList.add('hidden');
     }
@@ -5296,6 +5339,7 @@
       AudioFX.unlock();
       if (gameState === 'menu' || gameState === 'paused') setOverlayState('playing');
       else if (gameState === 'dead') { resetRun(); setOverlayState('playing'); }
+      else if (gameState === 'deadend') { resetRun(); setOverlayState('playing'); }
     } else if (e.code === 'KeyE') {
       depotService();
     } else if (e.code === 'KeyN') {

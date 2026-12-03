@@ -238,6 +238,51 @@ window.GTA0.World = (function () {
         { id: 3, name: 'ЯДРО-03', c: 5.5, r: 9.5 },
         { id: 4, name: 'ЯДРО-04', c: 16.5, r: 9.5 }
       ]
+    },
+    {
+      index: 4,
+      id: 'deadend',
+      code: '05',
+      name: 'ЗАПРЕТНАЯ ЗОНА',
+      shortName: '05 ТУПИК',
+      desc: 'Завал после Ядра. Машина не пройдёт. Только пешком.',
+      weather: 'smog',
+      capsMult: 1.0,
+      threatBonus: 0,
+      asphalt: '#1a1210',
+      wasteBase: '#1d1412',
+      wasteGlow: 'rgba(176, 64, 64, 0.3)',
+      sidewalk: '#261e1c',
+      curb: '#6b4a42',
+      roadLine: 'rgba(255, 120, 80, 0.5)',
+      ambient: '#1c100e',
+      lightA: '#ff4d5a',
+      lightB: '#ffb84d',
+      riftChance: 0.5,
+      puddleChance: 0.4,
+      signs: ['CLOSED ZONE', 'КЗ', 'ЗАПРЕТ', 'СТОЯНКА'],
+      layout: [
+        'RRRRRRRRRRRRRRRRRRRRRR',
+        'RBBBBBBBBBBBBBBBBBBBBR',
+        'RBBBBBBBBBBBBBBBBBBBBR',
+        'RRRRRRRRRRRRRRRRRRRRRR',
+        'RBBBWWWWWWWWWWWWWBBBRR',
+        'RBBBWWWWWWWWWWWWWBBBRR',
+        'RBBBWWWBBBBBBWWWBBBRR',
+        'RBBBWWWBBBBBBWWWBBBRR',
+        'RBBBWWWBBBBBBWWWBBBRR',
+        'RRRRRRRRRDDDRRRRRRRRRR',
+        'RBBBWWWBBBBBBWWWBBBRR',
+        'RBBBWWWBBBBBBWWWBBBRR',
+        'RBBBWWWBBBBBBWWWBBBRR',
+        'RRRRRRRRRRRRRRRRRRRRRR',
+        'RBBBBBBBBBBBBBBBBBBBBR',
+        'RRRRRRRRRRRRRRRRRRRRRR'
+      ],
+      radZones: [
+        { c: 10.5, r: 13.5, radius: 110 }
+      ],
+      terminals: []
     }
   ];
 
