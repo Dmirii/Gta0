@@ -5145,14 +5145,20 @@ let cheatBuffer = ''; // буфер для ввода чит-кодов клав
     lbl.textContent = nav.label;
     dst.textContent = meters + ' м';
 
-    // Цвет стрелки по типу цели
-    let color = '#38e8ff';
-    if (nav.color) color = nav.color;
+    // Стрелка всегда одного цвета (белого)
     const arrow = el.querySelector('.compass-arrow');
     if (arrow) {
-      arrow.style.borderTopColor = color;
-      arrow.style.boxShadow = `0 0 14px rgba(${color === '#38e8ff' ? '56, 232, 255' : '255, 184, 77'}, 0.8)`;
+      arrow.style.borderTopColor = '#ffffff';
+      arrow.style.boxShadow = '0 0 16px rgba(255, 255, 255, 0.9)';
     }
+
+    // Цветная точка-маркер цели (цвет зависит от типа цели)
+    const dot = document.getElementById('compass-dot');
+    const glow = document.getElementById('compass-glow');
+    let color = '#38e8ff';
+    if (nav.color) color = nav.color;
+    if (dot) dot.style.backgroundColor = color;
+    if (glow) glow.style.backgroundColor = color;
 
     // Поворот стрелки к цели (если угол известен)
     if (typeof ang === 'number') {

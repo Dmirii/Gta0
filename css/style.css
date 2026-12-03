@@ -2458,29 +2458,50 @@ kbd {
   height: 0;
   border-left: 14px solid transparent;
   border-right: 14px solid transparent;
-  border-top: 24px solid #38e8ff;
-  box-shadow: 0 0 14px rgba(56, 232, 255, 0.8);
-  filter: drop-shadow(0 0 6px rgba(56, 232, 255, 0.6));
+  border-top: 26px solid #ffffff;
+  box-shadow: 0 0 16px rgba(255, 255, 255, 0.9);
+  filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.7));
 }
 
 .compass-arrow::after {
   content: '';
   position: absolute;
-  top: 6px;
-  left: -6px;
+  top: 7px;
+  left: -7px;
   width: 0;
   height: 0;
-  border-left: 6px solid transparent;
-  border-right: 6px solid transparent;
-  border-top: 10px solid rgba(56, 232, 255, 0.3);
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+  border-top: 12px solid rgba(255, 255, 255, 0.35);
+}
+
+/* Цветная точка-маркер цели (рядом со стрелкой) */
+.compass-target-dot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid #000;
+  box-shadow: 0 0 10px currentColor;
+  transform: translate(-50%, -50%);
+}
+
+.compass-target-glow {
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.35;
+  filter: blur(6px);
+  pointer-events: none;
 }
 
 .compass-label {
-  margin-top: 8px;
+  margin-top: 10px;
   font: bold 11px 'Courier New', monospace;
-  color: #38e8ff;
+  color: #ffffff;
   letter-spacing: 0.08em;
-  text-shadow: 0 0 8px rgba(56, 232, 255, 0.6);
+  text-shadow: 0 0 10px rgba(255, 255, 255, 0.8);
   text-transform: uppercase;
 }
 
