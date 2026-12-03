@@ -829,6 +829,8 @@ body.crt-on .crt-scanlines {
 .bar-fill.hp.low { background: linear-gradient(90deg, #b82132, #ff4d5a); }
 .bar-fill.focus { background: linear-gradient(90deg, #138a9e, #38e8ff); }
 .bar-fill.rad { background: linear-gradient(90deg, #8b8f19, #d8ff4d); }
+.bar-fill.fuel { background: linear-gradient(90deg, #1b5e20, #39ff88); }
+.bar-fill.fuel.low { background: linear-gradient(90deg, #b82132, #ff4d5a); }
 .bar-fill.amber { background: linear-gradient(90deg, #b3731a, #ffb84d); }
 
 /* KPI карточки (компактная приборная полоса из 4 индикаторов) */
